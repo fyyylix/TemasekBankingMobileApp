@@ -29,7 +29,9 @@
       },
       "package": "com.banking.qrlogin",
       "permissions": [
-        "CAMERA"
+        "CAMERA",
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO"
       ]
     },
     "web": {
@@ -43,6 +45,11 @@
         }
       ],
       "expo-asset"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "e60f5e3c-29e6-4351-a6cb-7d774dab5ddf"
+      }
+    }
   }
 }
