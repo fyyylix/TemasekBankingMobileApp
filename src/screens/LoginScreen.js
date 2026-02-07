@@ -1,275 +1,199 @@
+/**
+ * LoginScreen - Mobile login with email and password
+ */
 import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
+  TextInput,
   StyleSheet,
-  Image,
-  SafeAreaView,
-  Dimensions,
-  Animated,
+  Alert,
+  ActivityIndicator,
+  TouchableOpacity,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
-import { useAuth } from '../context/AuthContext';
-import { Button, LoadingOverlay } from '../components';
-import { Colors, Typography, Spacing } from '../constants/theme';
+import { login } from '../services/auth';
+import { getOrCreateDeviceId } from '../services/deviceId';
+import { API_BASE_URL, DEBUG_MODE } from '../config/api';
 
-const { width, height } = Dimensions.get('window');
-
-const LoginScreen = ({ navigation }) => {
-  const { isAuthenticated, isLoading } = useAuth();
-  const [fadeAnim] = useState(new Animated.Value(0));
-  const [slideAnim] = useState(new Animated.Value(50));
-
-  useEffect(() => {
-    // If already authenticated, redirect to dashboard
-    if (isAuthenticated && !isLoading) {
-      navigation.replace('Dashboard');
-    }
-  }, [isAuthenticated, isLoading]);
+export default function LoginScreen({ navigation }) {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [deviceId, setDeviceId] = useState('');
 
   useEffect(() => {
-    // Entrance animation
-    Animated.parallel([
-      Animated.timing(fadeAnim, {
-        toValue: 1,
-        duration: 800,
-        useNativeDriver: true,
-      }),
-      Animated.timing(slideAnim, {
-        toValue: 0,
-        duration: 800,
-        useNativeDriver: true,
-      }),
-    ]).start();
+    // Initialize device ID on mount
+    initDeviceId();
   }, []);
 
-  const handleQRLogin = () => {
-    navigation.navigate('QRScanner');
+  const initDeviceId = async () => {
+    try {
+      const id = await getOrCreateDeviceId();
+      setDeviceId(id);
+      console.log('🆔 [LOGIN SCREEN] Device ID ready:', id);
+    } catch (error) {
+      console.error('❌ [LOGIN SCREEN] Failed to get device ID:', error);
+    }
   };
 
-  if (isLoading) {
-    return (
-      <View style={styles.container}>
-        <LoadingOverlay visible={true} message="Checking session..." />
-      </View>
-    );
-  }
+  const handleLogin = async () => {
+    // Validate inputs
+    if (!email.trim()) {
+      Alert.alert('Error', 'Please enter your email');
+      return;
+    }
+
+    if (!password.trim()) {
+      Alert.alert('Error', 'Please enter your password');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      console.log('🔐 [LOGIN SCREEN] Attempting login...');
+      
+      // Call auth service login
+      await login(email.trim(), password);
+      
+      console.log('✅ [LOGIN SCREEN] Login successful, navigating to Home');
+      
+      // Navigate to Home screen
+      navigation.replace('Home');
+      
+    } catch (error) {
+      console.error('❌ [LOGIN SCREEN] Login error:', error);
+      
+      let errorMessage = error.message;
+      if (error.message === '401' || error.message.includes('401')) {
+        errorMessage = 'Invalid email or password';
+      }
+      
+      Alert.alert('Login Failed', errorMessage);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <Animated.View
-        style={[
-          styles.content,
-          {
-            opacity: fadeAnim,
-            transform: [{ translateY: slideAnim }],
-          },
-        ]}
-      >
-        {/* Logo Section */}
-        <View style={styles.logoSection}>
-          <View style={styles.logoContainer}>
-            <Text style={styles.logoIcon}>🏦</Text>
+    <KeyboardAvoidingView 
+      style={styles.container}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+    >
+      <View style={styles.content}>
+        <Text style={styles.title}>🏦 Bank Login</Text>
+        <Text style={styles.subtitle}>2FA Mobile Authenticator</Text>
+        
+        <TextInput
+          style={styles.input}
+          placeholder="Email"
+          placeholderTextColor="#888"
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="email-address"
+          value={email}
+          onChangeText={setEmail}
+        />
+        
+        <TextInput
+          style={styles.input}
+          placeholder="Password"
+          placeholderTextColor="#888"
+          secureTextEntry
+          value={password}
+          onChangeText={setPassword}
+          onSubmitEditing={handleLogin}
+        />
+        
+        <TouchableOpacity
+          style={[styles.loginButton, loading && styles.loginButtonDisabled]}
+          onPress={handleLogin}
+          disabled={loading}
+        >
+          {loading ? (
+            <ActivityIndicator color="#fff" />
+          ) : (
+            <Text style={styles.loginButtonText}>Login</Text>
+          )}
+        </TouchableOpacity>
+
+        {/* Debug Info (dev only) */}
+        {DEBUG_MODE && (
+          <View style={styles.debugBox}>
+            <Text style={styles.debugTitle}>🔧 Debug Info</Text>
+            <Text style={styles.debugText}>API: {API_BASE_URL}</Text>
+            <Text style={styles.debugText}>Device ID: {deviceId ? deviceId.substring(0, 8) + '...' : 'Loading...'}</Text>
           </View>
-          <Text style={styles.appName}>SecureBank</Text>
-          <Text style={styles.tagline}>Your trusted banking partner</Text>
-        </View>
-
-        {/* Welcome Section */}
-        <View style={styles.welcomeSection}>
-          <Text style={styles.welcomeTitle}>Welcome Back!</Text>
-          <Text style={styles.welcomeSubtitle}>
-            Scan the QR code from our website to securely access your account
-          </Text>
-        </View>
-
-        {/* QR Code Illustration */}
-        <View style={styles.illustrationContainer}>
-          <View style={styles.qrIllustration}>
-            <View style={styles.qrCorner} />
-            <View style={[styles.qrCorner, styles.qrCornerTopRight]} />
-            <View style={[styles.qrCorner, styles.qrCornerBottomLeft]} />
-            <View style={[styles.qrCorner, styles.qrCornerBottomRight]} />
-            <Text style={styles.qrIcon}>📱</Text>
-          </View>
-          <Text style={styles.illustrationText}>Quick & Secure Login</Text>
-        </View>
-
-        {/* Action Buttons */}
-        <View style={styles.actionSection}>
-          <Button
-            title="Login with QR Code"
-            onPress={handleQRLogin}
-            variant="primary"
-            size="large"
-            fullWidth
-            icon={<Text style={styles.buttonIcon}>📷</Text>}
-          />
-
-          <View style={styles.divider}>
-            <View style={styles.dividerLine} />
-            <Text style={styles.dividerText}>OR</Text>
-            <View style={styles.dividerLine} />
-          </View>
-
-          <Button
-            title="Use Traditional Login"
-            onPress={() => {}}
-            variant="outline"
-            size="medium"
-            fullWidth
-          />
-        </View>
-
-        {/* Footer */}
-        <View style={styles.footer}>
-          <Text style={styles.footerText}>
-            🔒 Secured with end-to-end encryption
-          </Text>
-          <Text style={styles.versionText}>Version 1.0.0</Text>
-        </View>
-      </Animated.View>
-    </SafeAreaView>
+        )}
+      </View>
+    </KeyboardAvoidingView>
   );
-};
+}
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: Colors.background,
+    backgroundColor: '#101F37',
   },
   content: {
     flex: 1,
-    paddingHorizontal: Spacing.lg,
-    justifyContent: 'space-between',
-    paddingTop: height * 0.05,
-    paddingBottom: Spacing.xl,
-  },
-  logoSection: {
-    alignItems: 'center',
-  },
-  logoContainer: {
-    width: 80,
-    height: 80,
-    borderRadius: 20,
-    backgroundColor: Colors.accent,
     justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: Spacing.md,
+    padding: 24,
   },
-  logoIcon: {
-    fontSize: 40,
-  },
-  appName: {
-    fontSize: Typography.fontSizes.xxxl,
-    fontWeight: Typography.fontWeights.bold,
-    color: Colors.textPrimary,
-  },
-  tagline: {
-    fontSize: Typography.fontSizes.md,
-    color: Colors.textSecondary,
-    marginTop: Spacing.xs,
-  },
-  welcomeSection: {
-    alignItems: 'center',
-    paddingHorizontal: Spacing.md,
-  },
-  welcomeTitle: {
-    fontSize: Typography.fontSizes.xxl,
-    fontWeight: Typography.fontWeights.semibold,
-    color: Colors.textPrimary,
-    marginBottom: Spacing.sm,
-  },
-  welcomeSubtitle: {
-    fontSize: Typography.fontSizes.md,
-    color: Colors.textSecondary,
+  title: {
+    color: '#E5E5E5',
+    fontSize: 32,
+    fontWeight: 'bold',
+    marginBottom: 8,
     textAlign: 'center',
-    lineHeight: 22,
   },
-  illustrationContainer: {
+  subtitle: {
+    color: '#888',
+    fontSize: 16,
+    marginBottom: 40,
+    textAlign: 'center',
+  },
+  input: {
+    backgroundColor: '#1a2d47',
+    borderRadius: 8,
+    padding: 16,
+    marginBottom: 16,
+    color: '#E5E5E5',
+    fontSize: 16,
+    borderWidth: 1,
+    borderColor: '#2a3d57',
+  },
+  loginButton: {
+    backgroundColor: '#C8B59A',
+    borderRadius: 8,
+    padding: 16,
     alignItems: 'center',
+    marginTop: 8,
   },
-  qrIllustration: {
-    width: 120,
-    height: 120,
-    backgroundColor: Colors.cardBackground,
-    borderRadius: 16,
-    justifyContent: 'center',
-    alignItems: 'center',
-    position: 'relative',
+  loginButtonDisabled: {
+    opacity: 0.7,
   },
-  qrCorner: {
-    position: 'absolute',
-    width: 20,
-    height: 20,
-    borderColor: Colors.accent,
-    borderTopWidth: 3,
-    borderLeftWidth: 3,
-    top: 10,
-    left: 10,
+  loginButtonText: {
+    color: '#101F37',
+    fontSize: 18,
+    fontWeight: 'bold',
   },
-  qrCornerTopRight: {
-    borderLeftWidth: 0,
-    borderRightWidth: 3,
-    left: undefined,
-    right: 10,
+  debugBox: {
+    marginTop: 40,
+    padding: 12,
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    borderRadius: 8,
   },
-  qrCornerBottomLeft: {
-    borderTopWidth: 0,
-    borderBottomWidth: 3,
-    top: undefined,
-    bottom: 10,
+  debugTitle: {
+    color: '#C8B59A',
+    fontSize: 14,
+    fontWeight: 'bold',
+    marginBottom: 8,
   },
-  qrCornerBottomRight: {
-    borderTopWidth: 0,
-    borderLeftWidth: 0,
-    borderBottomWidth: 3,
-    borderRightWidth: 3,
-    top: undefined,
-    left: undefined,
-    bottom: 10,
-    right: 10,
-  },
-  qrIcon: {
-    fontSize: 40,
-  },
-  illustrationText: {
-    marginTop: Spacing.md,
-    fontSize: Typography.fontSizes.md,
-    color: Colors.textSecondary,
-  },
-  actionSection: {
-    width: '100%',
-  },
-  buttonIcon: {
-    fontSize: 20,
-  },
-  divider: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginVertical: Spacing.lg,
-  },
-  dividerLine: {
-    flex: 1,
-    height: 1,
-    backgroundColor: Colors.border,
-  },
-  dividerText: {
-    marginHorizontal: Spacing.md,
-    color: Colors.textSecondary,
-    fontSize: Typography.fontSizes.sm,
-  },
-  footer: {
-    alignItems: 'center',
-  },
-  footerText: {
-    fontSize: Typography.fontSizes.sm,
-    color: Colors.textSecondary,
-  },
-  versionText: {
-    fontSize: Typography.fontSizes.xs,
-    color: Colors.textMuted,
-    marginTop: Spacing.xs,
+  debugText: {
+    color: '#888',
+    fontSize: 12,
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
   },
 });
-
-export default LoginScreen;
